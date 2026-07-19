@@ -1,0 +1,27 @@
+# Voice of Interns™ - Dependencies
+# Core
+streamlit>=1.30.0
+pandas>=2.1.0
+numpy>=1.26.0
+
+# Visualization
+plotly>=5.18.0
+
+# Configuration
+python-dotenv>=1.0.0
+
+# NLP / Sentiment
+textblob>=0.18.0
+
+# Database
+# SQLite is built-in to Python
+
+# Google Sheets (Phase 12 — optional)
+# gspread>=6.0.0
+# google-auth>=2.25.0
+
+# Testing
+pytest>=7.4.0
+
+# Export
+# openpyxl>=3.1.0  # Enable if Excel export is needed
