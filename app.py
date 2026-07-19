@@ -7,18 +7,23 @@ Run with:  streamlit run app.py
 
 import streamlit as st
 import logging
-
-# ── Initialise configuration & logging on first import ───────────────
 from config.settings import (
     APP_NAME,
     APP_VERSION,
     APP_ENV,
     setup_logging,
     ensure_directories,
+    RAW_DATA_DIR,
 )
+from database.db import initialize_database
+from ingestion.csv_loader import load_csv
+from ingestion.validator import run_validation
+from cleaning.cleaner import run_cleaning
 
 # Ensure directories exist & configure logging once
 ensure_directories()
+# Initialize the SQLite database schema if not already present
+initialize_database()
 logger = setup_logging()
 logger.info("Starting %s v%s [%s]", APP_NAME, APP_VERSION, APP_ENV)
 
@@ -149,6 +154,7 @@ with st.sidebar:
     page = st.radio(
         "Navigation",
         options=[
+            "📥 Upload Data",
             "🏠 Executive Overview",
             "👨‍🏫 Trainer Analytics",
             "📋 Session Analytics",
@@ -210,13 +216,52 @@ def render_feedback_intelligence() -> None:
     st.info("🔧 This page will be available after Phase 10 — KPI Analytics.")
 
 
-def render_feedback_explorer() -> None:
-    st.markdown("# 🔍 Feedback Explorer")
-    st.info("🔧 This page will be available after Phase 11 — Dashboard.")
+def render_upload_data() -> None:
+    """Handle CSV upload and run ingestion pipeline, showing summary statistics."""
+    st.markdown("# 📥 Upload Feedback CSV")
+    st.info("Upload a CSV file containing raw feedback. The system will validate, clean, and store the data.")
+
+    uploaded_file = st.file_uploader("Choose a CSV file", type=["csv"], accept_multiple_files=False)
+    if uploaded_file is not None:
+        # Save to raw data directory
+        dest_path = RAW_DATA_DIR / uploaded_file.name
+        with open(dest_path, "wb") as f:
+            f.write(uploaded_file.getbuffer())
+        st.success(f"File saved to {dest_path}")
+
+        if st.button("Process CSV"):
+            # Run pipeline
+            inserted, skipped, load_errors = load_csv(dest_path)
+            validated, invalid = run_validation()
+            cleaned, clean_errors = run_cleaning()
+
+            # Display summary
+            st.success("✅ CSV processing complete")
+            st.markdown(
+                f"""
+                **Rows Imported:** {inserted}\n
+                **Duplicate Rows Skipped:** {skipped}\n
+                **Load Errors:** {load_errors}\n
+                **Validated Rows:** {validated}\n
+                **Invalid Rows (validation failures):** {invalid}\n
+                **Cleaned Records:** {cleaned}\n
+                **Cleaning Errors:** {clean_errors}\n
+                """
+            )
+
+            # Optionally, delete the uploaded file after processing
+            try:
+                dest_path.unlink()
+            except Exception:
+                pass
+
+# Add the new render function mapping
+PAGE_MAP["📥 Upload Data"] = render_upload_data
 
 
 # ── Route to selected page ──────────────────────────────────────────
 PAGE_MAP = {
+    "📥 Upload Data": render_upload_data,
     "🏠 Executive Overview": render_executive_overview,
     "👨‍🏫 Trainer Analytics": render_trainer_analytics,
     "📋 Session Analytics": render_session_analytics,
