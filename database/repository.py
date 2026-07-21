@@ -126,6 +126,17 @@ def count_processed_feedback(db_path: Optional[Path] = None) -> int:
 # ── SENTIMENT ────────────────────────────────────────────────────────────────
 
 def insert_sentiment_result(record: Dict[str, Any], db_path: Optional[Path] = None) -> int:
+    """Insert a sentiment result. Ensures 'analyzed_at' timestamp is present.
+    
+    Args:
+        record: Dict with sentiment fields. If 'analyzed_at' missing, set to now.
+        db_path: Optional path to DB.
+    Returns:
+        int: row id.
+    """
+    # Ensure required timestamp
+    if "analyzed_at" not in record:
+        record["analyzed_at"] = datetime.utcnow().isoformat()
     columns = list(record.keys())
     placeholders = ", ".join(["?"] * len(columns))
     sql = f"INSERT INTO sentiment_results ({', '.join(columns)}) VALUES ({placeholders})"

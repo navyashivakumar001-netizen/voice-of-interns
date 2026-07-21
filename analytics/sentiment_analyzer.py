@@ -3,6 +3,7 @@ Voice of Interns™ — Sentiment Analysis Engine
 Modular architecture for sentiment classification.
 """
 import logging
+import sqlite3
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Tuple
 from pathlib import Path
@@ -118,11 +119,13 @@ def run_sentiment_analysis(db_path: Path = None) -> Tuple[int, int]:
             insert_sentiment_result({
                 "processed_feedback_id": processed_id,
                 "feedback_id": f_id,
-                "text_field": text,
-                "sentiment": label,
+                "text_field": text or "",
+                "sentiment": label.lower(),
                 "sentiment_score": score,
                 "confidence_score": conf,
-                "analysis_method": analyzer.version
+                "analysis_method": analyzer.version,
+                "model_version": "",
+                "analyzer_version": analyzer.version,
             }, db_path)
             
             analyzed_count += 1
@@ -141,4 +144,3 @@ def run_sentiment_analysis(db_path: Path = None) -> Tuple[int, int]:
     logger.info(f"Sentiment analysis complete. Analyzed: {analyzed_count}, Errors: {error_count}")
     return analyzed_count, error_count
 
-import sqlite3

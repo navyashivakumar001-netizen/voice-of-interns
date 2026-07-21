@@ -100,6 +100,6 @@ def test_run_sentiment_analysis(db_path: Path):
         res = cursor.fetchone()
         
         assert res["feedback_id"] == "FB-123"
-        assert res["sentiment"] == "Positive"
+        assert res["sentiment"] == "positive"
         assert res["analyzer_version"] == "rule_based_v1"
         assert res["sentiment_score"] > 0

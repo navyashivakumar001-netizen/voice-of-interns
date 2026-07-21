@@ -41,7 +41,7 @@ def run_sentiment_analysis(db_path: Path = None) -> tuple[int, int]:
             FROM feedback_processed fp
             LEFT JOIN sentiment_results sr
                 ON fp.id = sr.processed_feedback_id
-                AND sr.analyzer_name = ?
+                AND sr.analysis_method = ?
                 AND sr.analyzer_version = ?
             WHERE sr.id IS NULL
             """,
@@ -81,7 +81,6 @@ def run_sentiment_analysis(db_path: Path = None) -> tuple[int, int]:
                     "analysis_method": analyzer_name,
                     "model_version": "",
                     "analyzer_version": analyzer_version,
-                    "analyzer_name": analyzer_name,
                     "analyzed_at": datetime.utcnow().isoformat(),
                 },
                 db_path,

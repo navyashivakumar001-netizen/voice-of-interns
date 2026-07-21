@@ -20,6 +20,23 @@ from ingestion.csv_loader import load_csv
 from ingestion.validator import run_validation
 from cleaning.cleaner import run_cleaning
 
+# Analytics services
+from analytics.sentiment_analyzer import run_sentiment_analysis as run_sentiment_analytics
+from services.complaint_service import run_complaint_detection
+from services.suggestion_service import run_suggestion_extraction
+from services.topic_service import run_topic_extraction
+
+# Dashboard pages
+from dashboard.home import render_home
+from dashboard.executive_overview import render_executive_overview
+from dashboard.trainer_analytics import render_trainer_analytics
+from dashboard.session_analytics import render_session_analytics
+from dashboard.batch_analytics import render_batch_analytics
+from dashboard.feedback_intelligence import render_feedback_intelligence
+from dashboard.feedback_explorer import render_feedback_explorer
+from dashboard.reports import render_reports
+from dashboard.settings import render_settings
+
 # Ensure directories exist & configure logging once
 ensure_directories()
 # Initialize the SQLite database schema if not already present
@@ -128,22 +145,6 @@ st.markdown(
 
 
 # ═══════════════════════════════════════════════════════════════════════
-# Helper — render a KPI card
-# ═══════════════════════════════════════════════════════════════════════
-def kpi_card(label: str, value: str) -> None:
-    """Render a styled KPI metric card."""
-    st.markdown(
-        f"""
-        <div class="kpi-card">
-            <div class="kpi-value">{value}</div>
-            <div class="kpi-label">{label}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════
 # Sidebar navigation
 # ═══════════════════════════════════════════════════════════════════════
 with st.sidebar:
@@ -154,13 +155,16 @@ with st.sidebar:
     page = st.radio(
         "Navigation",
         options=[
+            "🏠 Home",
             "📥 Upload Data",
-            "🏠 Executive Overview",
+            "📊 Executive Overview",
             "👨‍🏫 Trainer Analytics",
-            "📋 Session Analytics",
-            "📦 Batch Analytics",
+            "🏫 Batch Analytics",
+            "📅 Session Analytics",
             "🧠 Feedback Intelligence",
             "🔍 Feedback Explorer",
+            "📑 Reports",
+            "⚙️ Settings",
         ],
         label_visibility="collapsed",
     )
@@ -174,101 +178,121 @@ with st.sidebar:
 
 
 # ═══════════════════════════════════════════════════════════════════════
-# Page rendering (stubs — real pages will be added in Phase 11)
+# Upload Data page — full pipeline
 # ═══════════════════════════════════════════════════════════════════════
-def render_executive_overview() -> None:
-    st.markdown("# 🏠 Executive Overview")
-    st.info(
-        "📊 **Dashboard coming soon.** "
-        "Complete Phases 2–10 to populate this view with live analytics."
-    )
-    # Placeholder KPI row
-    cols = st.columns(5)
-    placeholders = [
-        ("Total Feedback", "—"),
-        ("Avg Session Rating", "—"),
-        ("Avg Trainer Rating", "—"),
-        ("Overall Satisfaction", "—"),
-        ("Positive Sentiment", "—"),
-    ]
-    for col, (label, value) in zip(cols, placeholders):
-        with col:
-            kpi_card(label, value)
-
-
-def render_trainer_analytics() -> None:
-    st.markdown("# 👨‍🏫 Trainer Analytics")
-    st.info("🔧 This page will be available after Phase 10 — KPI Analytics.")
-
-
-def render_session_analytics() -> None:
-    st.markdown("# 📋 Session Analytics")
-    st.info("🔧 This page will be available after Phase 10 — KPI Analytics.")
-
-
-def render_batch_analytics() -> None:
-    st.markdown("# 📦 Batch Analytics")
-    st.info("🔧 This page will be available after Phase 10 — KPI Analytics.")
-
-
-def render_feedback_intelligence() -> None:
-    st.markdown("# 🧠 Feedback Intelligence")
-    st.info("🔧 This page will be available after Phase 10 — KPI Analytics.")
-
-
 def render_upload_data() -> None:
-    """Handle CSV upload and run ingestion pipeline, showing summary statistics."""
+    """Handle CSV upload, run the complete ingestion + analytics pipeline."""
     st.markdown("# 📥 Upload Feedback CSV")
-    st.info("Upload a CSV file containing raw feedback. The system will validate, clean, and store the data.")
+    st.markdown(
+        "Upload a CSV file containing raw feedback. "
+        "The system will **validate → clean → analyze** and store the data."
+    )
 
-    uploaded_file = st.file_uploader("Choose a CSV file", type=["csv"], accept_multiple_files=False)
+    uploaded_file = st.file_uploader(
+        "Choose a CSV file", type=["csv"], accept_multiple_files=False
+    )
     if uploaded_file is not None:
-        # Save to raw data directory
-        dest_path = RAW_DATA_DIR / uploaded_file.name
+        # Sanitize filename
+        safe_name = uploaded_file.name.replace("..", "").replace("/", "_").replace("\\", "_")
+        dest_path = RAW_DATA_DIR / safe_name
         with open(dest_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
-        st.success(f"File saved to {dest_path}")
+        st.success(f"✅ File saved: `{safe_name}`")
 
-        if st.button("Process CSV"):
-            # Run pipeline
-            inserted, skipped, load_errors = load_csv(dest_path)
-            validated, invalid = run_validation()
-            cleaned, clean_errors = run_cleaning()
+        if st.button("🚀 Process CSV", type="primary"):
+            with st.spinner("Processing pipeline running…"):
+                # Step 1: Load CSV into raw table
+                progress = st.progress(0, text="Loading CSV…")
+                inserted, skipped, load_errors = load_csv(dest_path)
+                progress.progress(15, text="Validating…")
+
+                # Step 2: Validate
+                validated, invalid = run_validation()
+                progress.progress(30, text="Cleaning…")
+
+                # Step 3: Clean
+                cleaned, clean_errors = run_cleaning()
+                progress.progress(50, text="Running sentiment analysis…")
+
+                # Step 4: Sentiment Analysis
+                try:
+                    sentiment_analyzed, sentiment_errors = run_sentiment_analytics()
+                except Exception as e:
+                    sentiment_analyzed, sentiment_errors = 0, 1
+                    logger.error(f"Sentiment analysis error: {e}")
+                progress.progress(65, text="Detecting complaints…")
+
+                # Step 5: Complaint Detection
+                try:
+                    complaints_detected, complaint_errors = run_complaint_detection()
+                except Exception as e:
+                    complaints_detected, complaint_errors = 0, 1
+                    logger.error(f"Complaint detection error: {e}")
+                progress.progress(80, text="Extracting suggestions & topics…")
+
+                # Step 6: Suggestion Extraction
+                try:
+                    suggestions_extracted, suggestion_errors = run_suggestion_extraction()
+                except Exception as e:
+                    suggestions_extracted, suggestion_errors = 0, 1
+                    logger.error(f"Suggestion extraction error: {e}")
+
+                # Step 7: Topic Extraction
+                try:
+                    topics_extracted, topic_errors = run_topic_extraction()
+                except Exception as e:
+                    topics_extracted, topic_errors = 0, 1
+                    logger.error(f"Topic extraction error: {e}")
+                progress.progress(100, text="✅ Complete!")
 
             # Display summary
-            st.success("✅ CSV processing complete")
-            st.markdown(
-                f"""
-                **Rows Imported:** {inserted}\n
-                **Duplicate Rows Skipped:** {skipped}\n
-                **Load Errors:** {load_errors}\n
-                **Validated Rows:** {validated}\n
-                **Invalid Rows (validation failures):** {invalid}\n
-                **Cleaned Records:** {cleaned}\n
-                **Cleaning Errors:** {clean_errors}\n
-                """
-            )
+            st.success("✅ CSV processing complete — all analytics generated!")
 
-            # Optionally, delete the uploaded file after processing
+            col1, col2 = st.columns(2)
+            with col1:
+                st.markdown("### 📂 Ingestion")
+                st.markdown(
+                    f"- **Rows Imported:** {inserted}\n"
+                    f"- **Duplicates Skipped:** {skipped}\n"
+                    f"- **Load Errors:** {load_errors}\n"
+                    f"- **Validated Rows:** {validated}\n"
+                    f"- **Invalid Rows:** {invalid}\n"
+                    f"- **Cleaned Records:** {cleaned}\n"
+                    f"- **Cleaning Errors:** {clean_errors}"
+                )
+            with col2:
+                st.markdown("### 🧠 Analytics")
+                st.markdown(
+                    f"- **Sentiments Analyzed:** {sentiment_analyzed}\n"
+                    f"- **Sentiment Errors:** {sentiment_errors}\n"
+                    f"- **Complaints Detected:** {complaints_detected}\n"
+                    f"- **Complaint Errors:** {complaint_errors}\n"
+                    f"- **Suggestions Extracted:** {suggestions_extracted}\n"
+                    f"- **Suggestion Errors:** {suggestion_errors}\n"
+                    f"- **Topics Extracted:** {topics_extracted}\n"
+                    f"- **Topic Errors:** {topic_errors}"
+                )
+
+            # Cleanup uploaded file
             try:
                 dest_path.unlink()
             except Exception:
                 pass
 
-# Add the new render function mapping
-PAGE_MAP["📥 Upload Data"] = render_upload_data
-
 
 # ── Route to selected page ──────────────────────────────────────────
 PAGE_MAP = {
+    "🏠 Home": render_home,
     "📥 Upload Data": render_upload_data,
-    "🏠 Executive Overview": render_executive_overview,
+    "📊 Executive Overview": render_executive_overview,
     "👨‍🏫 Trainer Analytics": render_trainer_analytics,
-    "📋 Session Analytics": render_session_analytics,
-    "📦 Batch Analytics": render_batch_analytics,
+    "🏫 Batch Analytics": render_batch_analytics,
+    "📅 Session Analytics": render_session_analytics,
     "🧠 Feedback Intelligence": render_feedback_intelligence,
     "🔍 Feedback Explorer": render_feedback_explorer,
+    "📑 Reports": render_reports,
+    "⚙️ Settings": render_settings,
 }
 
-render_fn = PAGE_MAP.get(page, render_executive_overview)
+render_fn = PAGE_MAP.get(page, render_home)
 render_fn()
