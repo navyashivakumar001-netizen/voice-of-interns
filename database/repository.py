@@ -235,3 +235,20 @@ def get_table_counts(db_path: Optional[Path] = None) -> Dict[str, int]:
             cursor.execute(f"SELECT COUNT(*) as count FROM {t}")
             counts[t] = cursor.fetchone()["count"]
     return counts
+
+def clear_all_feedback_tables(db_path: Optional[Path] = None) -> None:
+    """Clear all records from all feedback-related tables."""
+    tables = [
+        "sentiment_results", "complaints", "suggestions", "topic_requests",
+        "feedback_processed", "feedback_raw", "processing_log"
+    ]
+    with get_db_cursor(db_path, commit=True) as cursor:
+        # Disable foreign keys temporarily for truncation or delete in order
+        cursor.execute("PRAGMA foreign_keys = OFF")
+        for t in tables:
+            cursor.execute(f"DELETE FROM {t}")
+            # Reset autoincrement counters if sqlite_sequence exists
+            cursor.execute(f"DELETE FROM sqlite_sequence WHERE name = '{t}'")
+        cursor.execute("PRAGMA foreign_keys = ON")
+    logger.info("Cleared all feedback-related database tables.")
+

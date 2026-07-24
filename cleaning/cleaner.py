@@ -32,14 +32,24 @@ def clean_analytical_text(text: Any) -> str:
     return " ".join(str(text).split()).lower()
 
 def normalize_boolean(val: Any) -> Optional[int]:
-    """Convert Yes/No variants to 1/0 or return None if invalid."""
+    """Convert Yes/No/Maybe variants to 1/0 or return None if invalid."""
     if not val:
         return None
     s = str(val).strip().lower()
-    if s in ["yes", "true", "1", "y"]:
+    if s in ["yes", "true", "1", "y", "1.0"]:
         return 1
-    elif s in ["no", "false", "0", "n"]:
+    elif s in ["no", "false", "0", "n", "0.0"]:
         return 0
+    elif s == "maybe":
+        return 1
+    try:
+        num = float(s)
+        if num >= 3.0:
+            return 1
+        elif num >= 1.0:
+            return 0
+    except (ValueError, TypeError):
+        pass
     return None
 
 def normalize_rating(val: Any) -> Optional[int]:
@@ -47,10 +57,12 @@ def normalize_rating(val: Any) -> Optional[int]:
     if not val:
         return None
     s = str(val).strip()
-    if s.isdigit():
-        num = int(s)
+    try:
+        num = int(float(s))
         if 1 <= num <= 5:
             return num
+    except (ValueError, TypeError):
+        pass
     return None
 
 def build_combined_text(record: Dict[str, str]) -> str:
@@ -108,7 +120,7 @@ def run_cleaning(db_path: Path = None) -> Tuple[int, int]:
     with get_connection(db_path) as conn:
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM feedback_raw WHERE processing_status = 'validated' AND is_duplicate = 0")
+        cursor.execute("SELECT * FROM feedback_raw WHERE processing_status = 'validated' AND validation_status = 'valid' AND is_duplicate = 0")
         records = cursor.fetchall()
 
     if not records:
@@ -120,37 +132,40 @@ def run_cleaning(db_path: Path = None) -> Tuple[int, int]:
     
     logger.info(f"Cleaning {len(records)} validated records.")
     
-    for row in records:
-        raw_id = row["id"]
-        feedback_id = row["feedback_id"]
-        
-        try:
-            processed_data = process_record(row)
-            insert_processed_feedback(processed_data, db_path)
+    with get_connection(db_path) as conn:
+        cursor = conn.cursor()
+        now = datetime.utcnow().isoformat()
+        for row in records:
+            raw_id = row["id"]
+            feedback_id = row["feedback_id"]
             
-            update_raw_processing_status(raw_id, "cleaned", db_path=db_path)
-            insert_processing_log({
-                "feedback_id": feedback_id,
-                "raw_feedback_id": raw_id,
-                "processing_stage": "cleaning",
-                "status": "completed",
-                "message": "Data cleaned and normalized successfully."
-            }, db_path)
-            
-            cleaned_count += 1
-            
-        except Exception as e:
-            error_count += 1
-            logger.error(f"Error cleaning record {feedback_id}: {e}")
-            update_raw_processing_status(raw_id, "cleaning_failed", db_path=db_path)
-            insert_processing_log({
-                "feedback_id": feedback_id,
-                "raw_feedback_id": raw_id,
-                "processing_stage": "cleaning",
-                "status": "failed",
-                "error_type": type(e).__name__,
-                "message": str(e)
-            }, db_path)
+            try:
+                processed_data = process_record(row)
+                
+                # Insert into feedback_processed
+                cols = list(processed_data.keys())
+                placeholders = ", ".join(["?"] * len(cols))
+                sql_ins = f"INSERT INTO feedback_processed ({', '.join(cols)}) VALUES ({placeholders})"
+                cursor.execute(sql_ins, tuple(processed_data[c] for c in cols))
+                
+                # Update feedback_raw status
+                cursor.execute("UPDATE feedback_raw SET processing_status = 'cleaned', updated_at = ? WHERE id = ?", (now, raw_id))
+                
+                # Processing log
+                cursor.execute(
+                    "INSERT INTO processing_log (feedback_id, raw_feedback_id, processing_stage, status, message) VALUES (?, ?, ?, ?, ?)",
+                    (feedback_id, raw_id, "cleaning", "completed", "Data cleaned and normalized successfully.")
+                )
+                cleaned_count += 1
+            except Exception as e:
+                error_count += 1
+                logger.error(f"Error cleaning record {feedback_id}: {e}")
+                cursor.execute("UPDATE feedback_raw SET processing_status = 'cleaning_failed', updated_at = ? WHERE id = ?", (now, raw_id))
+                cursor.execute(
+                    "INSERT INTO processing_log (feedback_id, raw_feedback_id, processing_stage, status, error_type, message) VALUES (?, ?, ?, ?, ?, ?)",
+                    (feedback_id, raw_id, "cleaning", "failed", type(e).__name__, str(e))
+                )
+        conn.commit()
             
     logger.info(f"Cleaning complete. Cleaned: {cleaned_count}, Errors: {error_count}")
     return cleaned_count, error_count
