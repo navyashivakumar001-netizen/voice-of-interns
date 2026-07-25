@@ -103,8 +103,22 @@ def process_record(raw_row: sqlite3.Row) -> Dict[str, Any]:
         "suggestions_text_clean": clean_analytical_text(raw_row["suggestions_text"]),
         "topics_to_learn_clean": clean_analytical_text(raw_row["topics_to_learn"]),
         
+        "dataset_id": raw_row["dataset_id"] if "dataset_id" in raw_row.keys() and raw_row["dataset_id"] else "default_ds_v1",
+        "department": raw_row["department"] if "department" in raw_row.keys() else None,
+        "cgpa": raw_row["cgpa"] if "cgpa" in raw_row.keys() else None,
+        "internship_domain": raw_row["internship_domain"] if "internship_domain" in raw_row.keys() else None,
+        "completion_status": raw_row["completion_status"] if "completion_status" in raw_row.keys() and raw_row["completion_status"] else "Completed",
+        "post_internship_requests": raw_row["post_internship_requests"] if "post_internship_requests" in raw_row.keys() else None,
+        "ppo_interest": raw_row["ppo_interest"] if "ppo_interest" in raw_row.keys() else 0,
+        "requested_skills": raw_row["requested_skills"] if "requested_skills" in raw_row.keys() else None,
+        "attendance_status": raw_row["attendance_status"] if "attendance_status" in raw_row.keys() else None,
+        "attendance_percentage": raw_row["attendance_percentage"] if "attendance_percentage" in raw_row.keys() else None,
+        "project_name": raw_row["project_name"] if "project_name" in raw_row.keys() else None,
+        "mentor_name": raw_row["mentor_name"] if "mentor_name" in raw_row.keys() else None,
+        "dynamic_attributes": raw_row["dynamic_attributes"] if "dynamic_attributes" in raw_row.keys() else None,
+
         "processed_at": datetime.utcnow().isoformat(),
-        "processing_version": "1.0",
+        "processing_version": "2.0",
         "processing_status": "completed"
     }
     

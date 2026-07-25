@@ -40,9 +40,11 @@ def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
         logger.error(f"Failed to connect to database at {path}: {e}")
         raise
 
+from database.migration import run_migrations
+
 def initialize_database(db_path: Optional[Path] = None) -> None:
     """
-    Initialize the database using schema.sql.
+    Initialize the database using schema.sql and apply V2 migrations.
     Idempotent operation (uses IF NOT EXISTS).
     """
     path = db_path if db_path is not None else get_database_path()
@@ -70,7 +72,10 @@ def initialize_database(db_path: Optional[Path] = None) -> None:
         # Execute the complete schema script
         conn.executescript(schema_sql)
         conn.commit()
-        logger.info("Database schema initialized successfully.")
+        
+        # Run V2 migrations
+        run_migrations(conn)
+        logger.info("Database schema & V2 migrations initialized successfully.")
     except sqlite3.Error as e:
         logger.error(f"Database initialization failed: {e}")
         if conn:
